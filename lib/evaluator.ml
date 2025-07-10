@@ -1,20 +1,22 @@
 open Ast
 
-type yaran_val =
+type any_val =
   | NumVal of float
   | BoolVal of bool
   | StrVal of string
   | NilVal
-  | Closure of { params : Ast.sexp list; body : Ast.sexp; env : environment }
-  | Builtin of (yaran_val list -> yaran_val)
+  | Closure of { params : Ast.sexp list; body : Ast.sexp; env : local_env }
+  | Builtin of (any_val list -> any_val)
 
-and environment = {
-  values : (string, yaran_val) Hashtbl.t;
-  parent : environment option;
+and local_env = {
+  values : (string, any_val) Hashtbl.t;
+  parent : local_env option;
 }
 
 exception Unsupported_operation of string
 exception Not_a_list of string
+
+let init_local_env env = { values = Hashtbl.create 128; parent = Some env }
 
 let show_yaran_val = function
   | NumVal n -> string_of_float n
@@ -185,44 +187,35 @@ let builtin_ops =
     );
   ]
 
-let empty_env () =
-  let env = { values = Hashtbl.create 10; parent = None } in
-  List.iter
-    (fun (name, func) -> Hashtbl.add env.values name (Builtin func))
-    builtin_ops;
-  env
-
-let rec eval sexp env ~debug =
+let rec eval sexp env =
   match sexp with
   | Atom (Num n) -> NumVal n
   | Atom (Bool b) -> BoolVal b
   | Atom (Str s) -> StrVal s
   | Atom (Ident id) -> eval_identifier id env
   | ListSexp [] -> NilVal
-  | ListSexp [ ListSexp s ] -> eval (ListSexp s) env ~debug
-  | ListSexp (Atom (Ident "define") :: tail) -> eval_define tail env ~debug
-  | ListSexp (Atom (Ident "if") :: tail) -> eval_if tail env ~debug
+  | ListSexp [ ListSexp s ] -> eval (ListSexp s) env
+  | ListSexp (Atom (Ident "define") :: tail) -> eval_define tail env
+  | ListSexp (Atom (Ident "if") :: tail) -> eval_if tail env
   | ListSexp (Atom (Operator op) :: tail)
     when List.mem op (List.map fst builtin_ops) ->
       let func = List.assoc op builtin_ops in
-      let args = List.map (fun arg -> eval arg env ~debug) tail in
-      apply (Builtin func) args
+      let args = List.map (fun arg -> eval arg env) tail in
+      apply_func (Builtin func) args
   | ListSexp (head :: tail) ->
-      let func = eval head env ~debug in
-      let args = List.map (fun arg -> eval arg env ~debug) tail in
-      apply func args
-  | s when debug ->
-      print_endline (show_sexp s);
-      NilVal
-  | _ ->
+      let func = eval head env in
+      let args = List.map (fun arg -> eval arg env) tail in
+      apply_func func args
+  | s ->
       raise
         (Unsupported_operation
-           (Printf.sprintf "The expression cannot be evaluated."))
+           (Printf.sprintf "The expression cannot be evaluated: %s."
+              (show_sexp s)))
 
-and eval_define args env ~debug =
+and eval_define args env =
   match args with
   | [ Atom (Ident name); value ] ->
-      let value = eval value env ~debug in
+      let value = eval value env in
       Hashtbl.add env.values name value;
       NilVal
   | [ ListSexp (Atom (Ident name) :: params); body ] ->
@@ -231,17 +224,17 @@ and eval_define args env ~debug =
       NilVal
   | _ -> raise (Unsupported_operation "Invalid define syntax")
 
-and eval_if args env ~debug =
+and eval_if args env =
   match args with
   | [ cond; then_branch ] -> (
-      match eval cond env ~debug with
-      | BoolVal true -> eval then_branch env ~debug
+      match eval cond env with
+      | BoolVal true -> eval then_branch env
       | BoolVal false -> NilVal
       | _ -> raise (Unsupported_operation "Condition must be a boolean"))
   | [ cond; then_branch; else_branch ] -> (
-      match eval cond env ~debug with
-      | BoolVal true -> eval then_branch env ~debug
-      | BoolVal false -> eval else_branch env ~debug
+      match eval cond env with
+      | BoolVal true -> eval then_branch env
+      | BoolVal false -> eval else_branch env
       | _ -> raise (Unsupported_operation "Condition must be a boolean"))
   | _ -> raise (Unsupported_operation "Invalid if syntax")
 
@@ -254,18 +247,18 @@ and eval_identifier id env =
         raise
           (Unsupported_operation (Printf.sprintf "Unknown identifier: %s" id)))
 
-and apply func args =
+and apply_func func args =
   match func with
   | Builtin f -> f args
   | Closure { params; body; env } ->
-      let new_env = { values = Hashtbl.create 10; parent = Some env } in
+      let local_env = init_local_env env in
       List.iter2
         (fun param arg ->
           match param with
-          | Atom (Ident name) -> Hashtbl.add new_env.values name arg
+          | Atom (Ident name) -> Hashtbl.add local_env.values name arg
           | _ -> raise (Unsupported_operation "Invalid parameter list"))
         params args;
-      eval body new_env ~debug:false
+      eval body local_env
   | _ ->
       raise
         (Unsupported_operation

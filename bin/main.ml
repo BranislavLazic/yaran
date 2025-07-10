@@ -7,11 +7,10 @@ let rec eval_list sexps env =
   match sexps with
   | [] -> Ok Yaran.Evaluator.NilVal
   | [ last ] -> (
-      try Ok (eval last env ~debug:true)
-      with Unsupported_operation err -> Error err)
+      try Ok (eval last env) with Unsupported_operation err -> Error err)
   | head :: tail -> (
       try
-        let _ = eval head env ~debug:false in
+        let _ = eval head env in
         eval_list tail env
       with Unsupported_operation err -> Error err)
 
