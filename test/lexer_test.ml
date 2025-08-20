@@ -127,7 +127,7 @@ let test_lexer_read_toks_illegal () =
   Alcotest.(check @@ string)
     "same errors"
     (Lexer.show_lexer_error
-       (LexerError "Illegal character '~' found at position index 2."))
+       (Lexer_error "Illegal character '~' found at line 1, column 3"))
     (Lexer.show_lexer_error err)
 
 let test_lexer_mixed_tokens () =
@@ -177,7 +177,7 @@ let test_lexer_illegal_char_at () =
   Alcotest.(check @@ string)
     "illegal char !"
     (Lexer.show_lexer_error
-       (LexerError "Illegal character '!' found at position index 2."))
+       (Lexer_error "Illegal character '!' found at line 1, column 3"))
     (Lexer.show_lexer_error err)
 
 let test_lexer_number_followed_by_ident () =

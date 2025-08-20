@@ -1,7 +1,7 @@
 open Ast
 open Token
 
-type parser_error = ParserError of string [@@deriving show]
+type parser_error = Parser_error of string [@@deriving show]
 
 exception Unmatched_parens of string
 
@@ -47,6 +47,6 @@ let parse input =
         let sexps, remaining_tokens = parse_all toks in
         match remaining_tokens with
         | [] | [ Eof ] -> Ok sexps
-        | _ -> Error (ParserError "Unexpected tokens at end of input")
-      with Unmatched_parens err -> Error (ParserError err))
-  | Error (LexerError err) -> Error (ParserError err)
+        | _ -> Error (Parser_error "Unexpected tokens at end of input")
+      with Unmatched_parens err -> Error (Parser_error err))
+  | Error (Lexer_error err) -> Error (Parser_error err)

@@ -21,7 +21,7 @@ let run_program input =
       | Ok value -> Printf.printf "%s\n" (show_yaran_val value)
       | Error err ->
           print_endline (Printf.sprintf "Error while evaluating: \"%s\"" err))
-  | Error (ParserError err) ->
+  | Error (Parser_error err) ->
       print_endline (Printf.sprintf "Error while parsing: \"%s\"" err)
 
 let load_stdlib () =
@@ -39,7 +39,7 @@ let load_stdlib () =
             | Error err ->
                 Printf.eprintf "Failed to load stdlib: %s\n" err;
                 exit 1)
-        | Error (ParserError err) ->
+        | Error (Parser_error err) ->
             Printf.eprintf "Failed to load stdlib: %s\n" err;
             exit 1
       with Sys_error msg ->

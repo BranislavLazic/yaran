@@ -46,7 +46,7 @@ let test_unbalanced_parens () =
   let err = Result.get_error (Parser.parse (Stream.of_string "(+ 1 2")) in
   Alcotest.(check @@ string)
     "same errors"
-    (Parser.show_parser_error (ParserError "Unmatched ("))
+    (Parser.show_parser_error (Parser_error "Unmatched ("))
     (Parser.show_parser_error err)
 
 (* New tests *)
@@ -69,14 +69,14 @@ let test_parser_missing_closing_parens_nested () =
   let err = Result.get_error (Parser.parse (Stream.of_string "(1 (2 3)")) in
   Alcotest.(check @@ string)
     "missing closing parens nested"
-    (Parser.show_parser_error (ParserError "Unmatched ("))
+    (Parser.show_parser_error (Parser_error "Unmatched ("))
     (Parser.show_parser_error err)
 
 let test_parser_extra_closing_parens () =
   let err = Result.get_error (Parser.parse (Stream.of_string "(1 2))")) in
   Alcotest.(check @@ string)
     "extra closing parens"
-    (Parser.show_parser_error (ParserError "Unmatched )"))
+    (Parser.show_parser_error (Parser_error "Unmatched )"))
     (Parser.show_parser_error err)
 
 let test_parser_string_literal () =
