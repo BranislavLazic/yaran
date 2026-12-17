@@ -4,37 +4,28 @@ type lexer_error = Lexer_error of string [@@deriving show]
 
 exception Illegal_token_found of string
 
-type lexer = { read_position : int; ch : char option; line : int; column : int }
-[@@deriving show]
+type lexer = { ch : char option; line : int; column : int } [@@deriving show]
 
-let init_lexer = { read_position = -1; ch = None; line = 1; column = 0 }
-
-let is_identifier ch =
-  (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_' || ch == '-'
-
+let init_lexer = { ch = None; line = 1; column = 0 }
 let is_digit ch = ch >= '0' && ch <= '9'
 
-let is_operator ch =
-  List.exists (fun c -> c == ch) [ '+'; '-'; '*'; '/'; '>'; '<'; '=' ]
+let is_identifier_start ch =
+  (ch >= 'a' && ch <= 'z')
+  || (ch >= 'A' && ch <= 'Z')
+  || List.mem ch [ '_'; '-'; '?'; '!' ]
 
-let is_whitespace ch = ch == ' ' || ch == '\t' || ch == '\n'
+let is_identifier ch = is_identifier_start ch || is_digit ch
+let is_operator ch = List.mem ch [ '+'; '-'; '*'; '/'; '>'; '<'; '=' ]
+let is_whitespace ch = List.mem ch [ ' '; '\t'; '\n'; '\r' ]
 
 let try_next input =
   try Ok (Stream.next input) with Stream.Failure -> Error "End of file"
 
-let read_char input ({ read_position; line; column; _ } : lexer) =
+let read_char input ({ line; column; _ } : lexer) =
   match try_next input with
-  | Ok ch ->
-      let new_line, new_column =
-        match ch with '\n' -> (line + 1, 0) | _ -> (line, column + 1)
-      in
-      {
-        read_position = read_position + 1;
-        ch = Some ch;
-        line = new_line;
-        column = new_column;
-      }
-  | Error _ -> { read_position; ch = None; line; column }
+  | Ok '\n' -> { ch = Some '\n'; line = line + 1; column = 0 }
+  | Ok ch -> { ch = Some ch; line; column = column + 1 }
+  | Error _ -> { ch = None; line; column }
 
 let check_peek_char cond input =
   match Stream.peek input with Some ch when cond ch -> true | _ -> false
@@ -66,8 +57,9 @@ let rec next_token input lexer =
       | '(' -> (OpenParens, lxr)
       | ')' -> (ClosedParens, lxr)
       | c when is_whitespace c -> next_token input lxr
-      | c when is_identifier c -> handle_identifier input lxr c
-      | c when is_digit c || c == '.' -> handle_digit input lxr c
+      | '-' when check_peek_char is_digit input -> read_number input lxr '-'
+      | c when is_identifier_start c -> handle_identifier input lxr c
+      | c when is_digit c || c = '.' -> read_number input lxr c
       | c when is_operator c -> handle_operator input lxr c
       | _ ->
           raise
@@ -118,8 +110,6 @@ and read_number input lxr initial_char =
   let num_string, final_lxr = read_rest lxr in
   try (Num (float_of_string num_string), final_lxr)
   with Failure _ -> (Token.lookup_ident num_string, final_lxr)
-
-and handle_digit input lxr ch = read_number input lxr ch
 
 and handle_operator input lxr ch =
   let op_string, final_lxr = read_while is_operator input lxr ch in

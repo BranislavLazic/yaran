@@ -26,129 +26,42 @@ let show_yaran_val = function
   | Closure _ -> "<closure>"
   | Builtin _ -> "<builtin>"
 
+let to_num = function
+  | NumVal n -> n
+  | _ -> raise (Unsupported_operation "Not a number")
+
+let fold_op f init args = NumVal (List.fold_left f init (List.map to_num args))
+
+let fold_op1 name f args =
+  match List.map to_num args with
+  | [] ->
+      raise
+        (Unsupported_operation
+           (Printf.sprintf "%s requires at least one number." name))
+  | h :: t -> NumVal (List.fold_left f h t)
+
+let binary_num_op name f args =
+  match List.map to_num args with
+  | [ a; b ] -> f a b
+  | _ ->
+      raise
+        (Unsupported_operation
+           (Printf.sprintf "%s requires exactly two numbers." name))
+
+let cmp op = binary_num_op "Comparison" (fun a b -> BoolVal (op a b))
+
 let builtin_ops =
   [
-    ( "+",
-      fun args ->
-        NumVal
-          (List.fold_left ( +. ) 0.0
-             (List.map
-                (function
-                  | NumVal n -> n
-                  | _ -> raise (Unsupported_operation "Not a number"))
-                args)) );
-    ( "-",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [] ->
-            raise
-              (Unsupported_operation "Subtraction requires at least one number.")
-        | h :: t -> NumVal (List.fold_left ( -. ) h t) );
-    ( "*",
-      fun args ->
-        NumVal
-          (List.fold_left ( *. ) 1.0
-             (List.map
-                (function
-                  | NumVal n -> n
-                  | _ -> raise (Unsupported_operation "Not a number"))
-                args)) );
-    ( "/",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [] ->
-            raise
-              (Unsupported_operation "Division requires at least one number.")
-        | h :: t -> NumVal (List.fold_left ( /. ) h t) );
-    ( ">",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [ h1; h2 ] -> BoolVal (h1 > h2)
-        | _ ->
-            raise
-              (Unsupported_operation
-                 "Comparison operations require exactly two numbers.") );
-    ( "<",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [ h1; h2 ] -> BoolVal (h1 < h2)
-        | _ ->
-            raise
-              (Unsupported_operation
-                 "Comparison operations require exactly two numbers.") );
-    ( ">=",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [ h1; h2 ] -> BoolVal (h1 >= h2)
-        | _ ->
-            raise
-              (Unsupported_operation
-                 "Comparison operations require exactly two numbers.") );
-    ( "<=",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [ h1; h2 ] -> BoolVal (h1 <= h2)
-        | _ ->
-            raise
-              (Unsupported_operation
-                 "Comparison operations require exactly two numbers.") );
-    ( "=",
-      fun args ->
-        let nums =
-          List.map
-            (function
-              | NumVal n -> n
-              | _ -> raise (Unsupported_operation "Not a number"))
-            args
-        in
-        match nums with
-        | [ h1; h2 ] -> BoolVal (h1 = h2)
-        | _ ->
-            raise
-              (Unsupported_operation
-                 "Comparison operations require exactly two numbers.") );
+    ("+", fold_op ( +. ) 0.0);
+    ("-", fold_op1 "Subtraction" ( -. ));
+    ("*", fold_op ( *. ) 1.0);
+    ("/", fold_op1 "Division" ( /. ));
+    ("mod", binary_num_op "mod" (fun a b -> NumVal (Float.rem a b)));
+    (">", cmp ( > ));
+    ("<", cmp ( < ));
+    (">=", cmp ( >= ));
+    ("<=", cmp ( <= ));
+    ("=", cmp ( = ));
     ( "string-length",
       fun args ->
         match args with
@@ -168,8 +81,10 @@ let builtin_ops =
     ( "substring",
       fun args ->
         match args with
-        | [ StrVal s; NumVal start; NumVal len ] ->
-            StrVal (String.sub s (int_of_float start) (int_of_float len))
+        | [ StrVal s; NumVal start; NumVal len ] -> (
+            try StrVal (String.sub s (int_of_float start) (int_of_float len))
+            with Invalid_argument _ ->
+              raise (Unsupported_operation "substring index out of bounds"))
         | _ ->
             raise
               (Unsupported_operation
@@ -192,45 +107,29 @@ let rec eval sexp env =
   | Atom (Num n) -> NumVal n
   | Atom (Bool b) -> BoolVal b
   | Atom (Str s) -> StrVal s
-  | Atom (Ident id) -> eval_identifier id env
+  | Atom Nil -> NilVal
+  | Atom (Ident id) | Atom (Operator id) -> eval_identifier id env
   | ListSexp [] -> NilVal
-  | ListSexp [ ListSexp s ] -> eval (ListSexp s) env
   | ListSexp (Atom (Ident "define") :: tail) -> eval_define tail env
   | ListSexp (Atom (Ident "if") :: tail) -> eval_if tail env
-  | ListSexp (Atom (Operator op) :: tail)
-    when List.mem op (List.map fst builtin_ops) ->
-      let func = List.assoc op builtin_ops in
-      let args = List.map (fun arg -> eval arg env) tail in
-      apply_func (Builtin func) args
   | ListSexp (head :: tail) ->
       let func = eval head env in
       let args = List.map (fun arg -> eval arg env) tail in
       apply_func func args
-  | s ->
-      raise
-        (Unsupported_operation
-           (Printf.sprintf "The expression cannot be evaluated: %s."
-              (show_sexp s)))
 
 and eval_define args env =
   match args with
   | [ Atom (Ident name); value ] ->
-      let value = eval value env in
-      Hashtbl.add env.values name value;
+      Hashtbl.replace env.values name (eval value env);
       NilVal
   | [ ListSexp (Atom (Ident name) :: params); body ] ->
-      let closure = Closure { params; body; env } in
-      Hashtbl.add env.values name closure;
+      Hashtbl.replace env.values name (Closure { params; body; env });
       NilVal
   | _ -> raise (Unsupported_operation "Invalid define syntax")
 
 and eval_if args env =
   match args with
-  | [ cond; then_branch ] -> (
-      match eval cond env with
-      | BoolVal true -> eval then_branch env
-      | BoolVal false -> NilVal
-      | _ -> raise (Unsupported_operation "Condition must be a boolean"))
+  | [ cond; then_branch ] -> eval_if [ cond; then_branch; Atom Nil ] env
   | [ cond; then_branch; else_branch ] -> (
       match eval cond env with
       | BoolVal true -> eval then_branch env
@@ -251,11 +150,16 @@ and apply_func func args =
   match func with
   | Builtin f -> f args
   | Closure { params; body; env } ->
+      let expected = List.length params and given = List.length args in
+      if expected <> given then
+        raise
+          (Unsupported_operation
+             (Printf.sprintf "Expected %d argument(s), got %d" expected given));
       let local_env = init_local_env env in
       List.iter2
         (fun param arg ->
           match param with
-          | Atom (Ident name) -> Hashtbl.add local_env.values name arg
+          | Atom (Ident name) -> Hashtbl.replace local_env.values name arg
           | _ -> raise (Unsupported_operation "Invalid parameter list"))
         params args;
       eval body local_env

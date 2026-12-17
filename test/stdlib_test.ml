@@ -16,7 +16,7 @@ let test_env () =
 let stdlib_code =
   {|
 (define (len s) (string-length s))
-(define (str-slice s start end) (substring s start end))
+(define (str-slice s start len) (substring s start len))
 (define (str-upper s) (string-upcase s))
 (define (str-lower s) (string-downcase s))
 (define PI 3.141592653589793)

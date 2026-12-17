@@ -172,12 +172,12 @@ let test_lexer_nil_literal () =
   Alcotest.(check @@ list string) "nil literal" [ show_tok Token.Nil ] toks_str
 
 let test_lexer_illegal_char_at () =
-  let input = Stream.of_string "(1!2)" in
+  let input = Stream.of_string "(1#2)" in
   let err = Result.get_error (Lexer.read_all input Lexer.init_lexer) in
   Alcotest.(check @@ string)
-    "illegal char !"
+    "illegal char #"
     (Lexer.show_lexer_error
-       (Lexer_error "Illegal character '!' found at line 1, column 3"))
+       (Lexer_error "Illegal character '#' found at line 1, column 3"))
     (Lexer.show_lexer_error err)
 
 let test_lexer_number_followed_by_ident () =

@@ -3,16 +3,9 @@ open Yaran.Evaluator
 
 let initial_env = { values = Hashtbl.create 1024; parent = None }
 
-let rec eval_list sexps env =
-  match sexps with
-  | [] -> Ok Yaran.Evaluator.NilVal
-  | [ last ] -> (
-      try Ok (eval last env) with Unsupported_operation err -> Error err)
-  | head :: tail -> (
-      try
-        let _ = eval head env in
-        eval_list tail env
-      with Unsupported_operation err -> Error err)
+let eval_list sexps env =
+  try Ok (List.fold_left (fun _ sexp -> eval sexp env) NilVal sexps)
+  with Unsupported_operation err -> Error err
 
 let run_program input =
   match parse input with
